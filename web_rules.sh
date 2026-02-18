@@ -1,47 +1,36 @@
 #!/bin/bash
-# Web server rules script
 
-# Variables to be used in the script
 TCC="TCC_PUBLIC_IP"
 FW_INT="FW_INT_PUBLIC_IP"
 
-# Clean up existing rules
 iptables -F
 iptables -X
 
-# Default policies open
 iptables -P INPUT ACCEPT
 iptables -P OUTPUT ACCEPT
 iptables -P FORWARD ACCEPT
 
-# Allow loopback traffic
-iptables -A INPUT -i lo -j ACCEPT
+iptables -A INPUT -i lo -j ACCEPT -m comment --comment "allow loopback"
+iptables -A INPUT -m state --state ESTABLISHED,RELATED -j ACCEPT -m comment --comment "established related"
 
-# Allow established connections
-iptables -A INPUT -m state --state ESTABLISHED,RELATED -j ACCEPT
-
-# Log and limit SSH attempts from only TCC (5/min, 10/burst - arbitrary number)
 iptables -A INPUT -p tcp -s $TCC --dport 22 \
         -m limit --limit 5/min --limit-burst 10 \
-        -j LOG --log-prefix "SSH_TCC_LOGIN: " 
+        -m comment --comment "log SSH from TCC" \
+        -j LOG --log-prefix "SSH_TCC_LOGIN: "
 
-# Allow SSH access from TCC
-iptables -A INPUT -p tcp --dport 22 -s $TCC -j ACCEPT
+iptables -A INPUT -p tcp --dport 22 -s $TCC -j ACCEPT -m comment --comment "allow SSH from TCC"
 
-# Log unauthorized SSH attempts (5/min, 10/burst - arbitrary number)
 iptables -A INPUT -p tcp --dport 22 \
         -m limit --limit 5/min --limit-burst 10 \
-        -j LOG --log-prefix "SSH_UNAUTH_ATTEMPT: " 
+        -m comment --comment "log unauthorized SSH" \
+        -j LOG --log-prefix "SSH_UNAUTH_ATTEMPT: "
 
-# Drop unauthorized SSH attempts
-iptables -A INPUT -p tcp --dport 22 -j DROP 
+iptables -A INPUT -p tcp --dport 22 -j DROP -m comment --comment "drop other SSH"
 
-# Allow HTTP/HTTPS traffic from FW_INT
-iptables -A INPUT -p tcp --dport 80 -s $FW_INT -j ACCEPT
-iptables -A INPUT -p tcp --dport 443 -s $FW_INT -j ACCEPT
+iptables -A INPUT -p tcp --dport 80 -s $FW_INT -j ACCEPT -m comment --comment "HTTP from firewall"
+iptables -A INPUT -p tcp --dport 443 -s $FW_INT -j ACCEPT -m comment --comment "HTTPS from firewall"
 
-# Log and DROP all other traffic
-iptables -A INPUT -j LOG --log-prefix "UNAUTHORIZED_TRAFFIC: "
-iptables -A INPUT -j DROP   
+iptables -A INPUT -j LOG --log-prefix "UNAUTHORIZED_TRAFFIC: " -m comment --comment "log unauthorized"
+iptables -A INPUT -j DROP -m comment --comment "drop rest"
 
 echo "Web server rules applied successfully"
